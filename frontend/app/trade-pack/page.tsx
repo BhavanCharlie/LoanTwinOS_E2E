@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { getTradePack } from "../../lib/api";
+import { getTradePack, getTransferMemoUrl, checkFeatureFlag } from "../../lib/api";
 
 interface TradeCheck {
   id: number;
@@ -17,6 +17,11 @@ function TradePackContent() {
   const [items, setItems] = useState<TradeCheck[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [memosEnabled, setMemosEnabled] = useState(false);
+  
+  useEffect(() => {
+    checkFeatureFlag("memos", loanId).then(setMemosEnabled);
+  }, [loanId]);
 
   useEffect(() => {
     (async () => {
@@ -116,6 +121,15 @@ function TradePackContent() {
             <div className="h2">Secondary Trade Due Diligence Pack</div>
             <h2 className="h3 mt-sm">Buyer-Side Risk Assessment</h2>
           </div>
+          {memosEnabled && (
+            <a 
+              href={getTransferMemoUrl(loanId)}
+              className="btn success"
+              download
+            >
+              📥 Download Transfer Memo PDF
+            </a>
+          )}
           {items.length > 0 && (
             <div style={{ textAlign: 'right' }}>
               <div className="small mb-sm">Overall Risk Assessment</div>

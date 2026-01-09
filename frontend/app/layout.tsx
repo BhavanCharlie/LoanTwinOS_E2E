@@ -26,6 +26,7 @@ const NavContent = ({ user, theme, toggleTheme, mounted }: any) => {
     { href: `/clauses?loanId=${loanId}`, label: "Clause Explorer", icon: "◎" },
     { href: `/obligations?loanId=${loanId}`, label: "Obligations", icon: "◐" },
     { href: `/trade-pack?loanId=${loanId}`, label: "Trade Pack", icon: "◑" },
+    { href: `/timeline?loanId=${loanId}`, label: "Timeline", icon: "📅" },
   ];
 
   const isActive = (href: string) => {

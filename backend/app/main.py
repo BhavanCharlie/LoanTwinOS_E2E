@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .db import init_db
-from .routers import health, documents, loans, auth
+from .routers import health, documents, loans, auth, features, decisions, verification, timeline, copilot, memos
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,3 +31,9 @@ app.include_router(health.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")
 app.include_router(loans.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
+app.include_router(features.router, prefix="/api")
+app.include_router(decisions.router, prefix="/api")
+app.include_router(verification.router, prefix="/api")
+app.include_router(timeline.router, prefix="/api")
+app.include_router(copilot.router, prefix="/api")
+app.include_router(memos.router, prefix="/api")

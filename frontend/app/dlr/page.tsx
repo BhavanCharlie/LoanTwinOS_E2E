@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { getDLR, getLoanDocuments, getDocumentUrl } from "../../lib/api";
+import { getDLR, getLoanDocuments, getDocumentUrl, generateDecisions, getDecisions, updateDecisionReview, DecisionObject, checkFeatureFlag, getConfidenceHeatmap, submitVerificationReview, ConfidenceHeatmapItem } from "../../lib/api";
+import ConfidenceHeatmap from "../components/ConfidenceHeatmap";
 
 interface DLRData {
   loan_id: number;
@@ -89,6 +90,11 @@ function DLRContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>("");
   const [viewMode, setViewMode] = useState<'structured' | 'json' | 'analysis' | 'team'>('structured');
+  const [decisions, setDecisions] = useState<DecisionObject[]>([]);
+  const [decisionsEnabled, setDecisionsEnabled] = useState(false);
+  const [generatingDecisions, setGeneratingDecisions] = useState(false);
+  const [heatmapItems, setHeatmapItems] = useState<ConfidenceHeatmapItem[]>([]);
+  const [verificationEnabled, setVerificationEnabled] = useState(false);
   
   // PDF State
   const [showPdf, setShowPdf] = useState(false);
@@ -102,9 +108,32 @@ function DLRContent() {
     (async () => {
       setLoading(true);
       try {
-        const [data, docData] = await Promise.all([getDLR(loanId), getLoanDocuments(loanId)]);
+        const [data, docData, decisionsEnabledFlag, verificationEnabledFlag] = await Promise.all([
+          getDLR(loanId),
+          getLoanDocuments(loanId),
+          checkFeatureFlag("decisions", loanId),
+          checkFeatureFlag("verification_upgrades", loanId)
+        ]);
         setDlr(data);
+        setDecisionsEnabled(decisionsEnabledFlag);
+        setVerificationEnabled(verificationEnabledFlag);
         if (docData && docData.length > 0) setDocId(docData[0].id);
+        if (decisionsEnabledFlag) {
+          try {
+            const decisionData = await getDecisions(loanId);
+            setDecisions(decisionData);
+          } catch (e) {
+            // Decisions not generated yet, that's okay
+          }
+        }
+        if (verificationEnabledFlag) {
+          try {
+            const heatmapData = await getConfidenceHeatmap(loanId);
+            setHeatmapItems(heatmapData);
+          } catch (e) {
+            // Heatmap not available yet
+          }
+        }
       } catch (e: any) {
         setError(e.message || String(e));
       } finally {
@@ -112,6 +141,19 @@ function DLRContent() {
       }
     })();
   }, [loanId]);
+
+  const handleGenerateDecisions = async () => {
+    setGeneratingDecisions(true);
+    try {
+      await generateDecisions(loanId);
+      const decisionData = await getDecisions(loanId);
+      setDecisions(decisionData);
+    } catch (e: any) {
+      alert("Failed to generate decisions: " + (e.message || String(e)));
+    } finally {
+      setGeneratingDecisions(false);
+    }
+  };
 
   const exportData = () => {
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dlr, null, 2));
@@ -158,6 +200,19 @@ function DLRContent() {
 
         {viewMode === 'structured' && (
           <div className="flex-col gap-md" style={{ display: 'flex' }}>
+            {/* Confidence Heatmap (Step 3) */}
+            {verificationEnabled && heatmapItems.length > 0 && (
+              <ConfidenceHeatmap 
+                items={heatmapItems}
+                onItemClick={(item) => {
+                  if (item.page_number) {
+                    jumpToPage(item.page_number);
+                    setShowPdf(true);
+                  }
+                }}
+              />
+            )}
+            
             <div className="card">
               <div className="flex justify-between items-center mb-md">
                 <div className="dlr-section-title" style={{ margin: 0 }}>AI Evidence Log (Click to verify)</div>
@@ -168,7 +223,28 @@ function DLRContent() {
               <div className="flex-col gap-sm" style={{ display: 'flex' }}>
                 {dlr.citations.map((cit, idx) => (
                   <div key={idx} className="dlr-item" onClick={() => jumpToPage(cit.page_start)} style={{ cursor: 'pointer', borderLeft: '3px solid var(--accent-primary)' }}>
-                    <div className="flex justify-between items-center"><span className="tag primary">{cit.keyword}</span><div className="flex items-center"><ConfidenceBadge score={cit.confidence} /><span className="small" style={{ marginLeft: 8 }}>p. {cit.page_start} →</span></div></div>
+                    <div className="flex justify-between items-center">
+                      <span className="tag primary">{cit.keyword}</span>
+                      <div className="flex items-center">
+                        <ConfidenceBadge score={cit.confidence} />
+                        {verificationEnabled && cit.confidence && cit.confidence < 90 && (
+                          <button 
+                            className="btn success" 
+                            style={{ padding: '2px 8px', fontSize: 10, marginLeft: 8 }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              // Submit verification (mock user ID for now)
+                              submitVerificationReview(loanId, "CLAUSE", idx, 1, "VERIFIED")
+                                .then(() => alert("Verified!"))
+                                .catch(err => alert("Verification failed: " + err.message));
+                            }}
+                          >
+                            ✓ Verify
+                          </button>
+                        )}
+                        <span className="small" style={{ marginLeft: 8 }}>p. {cit.page_start} →</span>
+                      </div>
+                    </div>
                     <div className="small mt-sm">{cit.clause}</div>
                   </div>
                 ))}
@@ -183,6 +259,88 @@ function DLRContent() {
           <div className="flex-col gap-md" style={{ display: 'flex' }}>
             <div className="card"><div className="h2 mb-md">Risk Concentration</div><div className="flex gap-md"><div className="card-inner" style={{ flex: 1, textAlign: 'center' }}><div className="small mb-sm">Legal Risk</div><div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent-success)' }}>Low</div></div><div className="card-inner" style={{ flex: 1, textAlign: 'center' }}><div className="small mb-sm">Transfer Risk</div><div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent-warning)' }}>Medium</div></div><div className="card-inner" style={{ flex: 1, textAlign: 'center' }}><div className="small mb-sm">ESG Alignment</div><div style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent-primary)' }}>82%</div></div></div></div>
             <CovenantSimulator covenants={dlr.covenants} />
+            
+            {/* Decision Objects Section (Step 2) */}
+            {decisionsEnabled && (
+              <div className="card">
+                <div className="flex justify-between items-center mb-md">
+                  <div className="h2" style={{ margin: 0 }}>Decision Objects</div>
+                  {decisions.length === 0 && (
+                    <button 
+                      className="btn primary" 
+                      onClick={handleGenerateDecisions}
+                      disabled={generatingDecisions}
+                    >
+                      {generatingDecisions ? "Generating..." : "Generate Decisions"}
+                    </button>
+                  )}
+                </div>
+                
+                {decisions.length === 0 ? (
+                  <div className="small" style={{ opacity: 0.7 }}>
+                    Decision objects provide automated analysis for transfer due diligence, covenant monitoring, and obligation tracking.
+                  </div>
+                ) : (
+                  <div className="flex-col gap-md" style={{ display: 'flex' }}>
+                    {decisions.map((decision) => {
+                      const riskColor = decision.risk_level === "HIGH" ? "danger" : 
+                                       decision.risk_level === "MEDIUM" ? "warning" : "success";
+                      return (
+                        <div key={decision.id} className="card-inner" style={{ borderLeft: `4px solid var(--accent-${riskColor})` }}>
+                          <div className="flex justify-between items-start mb-sm">
+                            <div>
+                              <div className="h3" style={{ margin: 0 }}>
+                                {decision.decision_type.replace(/_/g, " ")}
+                              </div>
+                              <div className="small mt-sm" style={{ opacity: 0.7 }}>
+                                AI Confidence: {Math.round(decision.ai_confidence * 100)}%
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-sm">
+                              <span className={`tag ${riskColor}`}>{decision.risk_level}</span>
+                              {decision.trade_ready_score !== null && (
+                                <span className="tag primary">Score: {decision.trade_ready_score}/100</span>
+                              )}
+                            </div>
+                          </div>
+                          
+                          {decision.blocking_issues.length > 0 && (
+                            <div className="mt-md">
+                              <div className="small" style={{ fontWeight: 600, marginBottom: 8 }}>Blocking Issues:</div>
+                              <ul style={{ margin: 0, paddingLeft: 20 }}>
+                                {decision.blocking_issues.map((issue, i) => (
+                                  <li key={i} className="small" style={{ color: 'var(--accent-danger)' }}>{issue}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          
+                          {decision.recommended_actions.length > 0 && (
+                            <div className="mt-md">
+                              <div className="small" style={{ fontWeight: 600, marginBottom: 8 }}>Recommended Actions:</div>
+                              <ul style={{ margin: 0, paddingLeft: 20 }}>
+                                {decision.recommended_actions.map((action, i) => (
+                                  <li key={i} className="small">{action}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          
+                          <div className="mt-md flex justify-between items-center">
+                            <span className={`tag ${decision.reviewer_state === "VERIFIED" ? "success" : decision.reviewer_state === "NEEDS_REVIEW" ? "warning" : ""}`}>
+                              {decision.reviewer_state.replace(/_/g, " ")}
+                            </span>
+                            {decision.reviewer_name && (
+                              <span className="small">Reviewed by {decision.reviewer_name}</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

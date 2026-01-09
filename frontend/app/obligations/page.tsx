@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { getObligations } from "../../lib/api";
+import { getObligations, getComplianceSnapshotUrl, checkFeatureFlag } from "../../lib/api";
 
 interface Obligation {
   id: number;
@@ -20,6 +20,11 @@ function ObligationsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [view, setView] = useState<'list' | 'timeline' | 'board'>('timeline');
+  const [memosEnabled, setMemosEnabled] = useState(false);
+  
+  useEffect(() => {
+    checkFeatureFlag("memos", loanId).then(setMemosEnabled);
+  }, [loanId]);
 
   useEffect(() => {
     (async () => {
@@ -66,10 +71,21 @@ function ObligationsContent() {
             <div className="h2">Obligation Management</div>
             <h2 className="h3 mt-sm">Operational Lifecycle</h2>
           </div>
-          <div className="nav" style={{ margin: 0, padding: 4 }}>
+          <div className="flex gap-sm items-center">
+            {memosEnabled && (
+              <a 
+                href={getComplianceSnapshotUrl(loanId)}
+                className="btn success"
+                download
+              >
+                📥 Compliance Snapshot PDF
+              </a>
+            )}
+            <div className="nav" style={{ margin: 0, padding: 4 }}>
             <button className={`pill ${view === 'timeline' ? 'active' : ''}`} onClick={() => setView('timeline')}>📊 Timeline</button>
             <button className={`pill ${view === 'board' ? 'active' : ''}`} onClick={() => setView('board')}>📋 Status Board</button>
             <button className={`pill ${view === 'list' ? 'active' : ''}`} onClick={() => setView('list')}>≡ List</button>
+          </div>
           </div>
         </div>
       </div>
