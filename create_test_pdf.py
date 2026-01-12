@@ -95,3 +95,4 @@ def create_test_loan_pdf(filename="test_loan_agreement.pdf"):
 if __name__ == "__main__":
     create_test_loan_pdf()
 
+

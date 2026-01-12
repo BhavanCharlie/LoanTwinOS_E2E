@@ -63,3 +63,4 @@ def test_feature_flag_workspace_isolation():
     response = client.get("/api/features/global_flag?workspace_id=2")
     assert response.json()["enabled"] is True
 
+

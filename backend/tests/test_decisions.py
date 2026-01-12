@@ -119,3 +119,4 @@ def test_obligation_monitoring_generation(setup_test_loan):
         assert "recommended_actions" in result
         assert result["risk_level"] in ["LOW", "MEDIUM", "HIGH"]
 
+

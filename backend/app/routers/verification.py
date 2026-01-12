@@ -197,3 +197,4 @@ def list_reviews(loan_id: int, entity_type: str | None = None):
         reviews = session.exec(query).all()
         return [VerificationReviewOut.model_validate(r) for r in reviews]
 
+

@@ -82,3 +82,4 @@ def test_submit_verification_review(setup_test_loan):
     assert data["review_status"] == "VERIFIED"
     assert data["reviewer_user_id"] == 1
 
+

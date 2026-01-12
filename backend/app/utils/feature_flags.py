@@ -57,3 +57,4 @@ def require_feature_flag(flag_name: str, workspace_id: Optional[int] = None):
             detail=f"Feature '{flag_name}' is not enabled"
         )
 
+

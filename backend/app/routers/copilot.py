@@ -221,3 +221,4 @@ def enhanced_query(loan_id: int, query: str, context: str = "general"):
         
         return response
 
+

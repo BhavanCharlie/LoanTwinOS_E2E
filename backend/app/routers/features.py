@@ -86,3 +86,4 @@ def create_feature_flag(payload: FeatureFlagCreate):
             session.refresh(flag)
             return FeatureFlagOut.model_validate(flag)
 
+

@@ -243,3 +243,4 @@ def get_compliance_snapshot(loan_id: int):
             }
         )
 
+
